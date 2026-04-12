@@ -1,4 +1,9 @@
-use {alloy::primitives::Bytes, eth_domain_types as eth, model::signature::EcdsaSignature};
+use {
+    alloy::primitives::Bytes,
+    eth_domain_types as eth,
+    model::signature::EcdsaSignature,
+    std::convert::TryInto as _,
+};
 
 /// Signature over the order data.
 #[derive(Debug, Clone)]
@@ -16,17 +21,22 @@ impl Signature {
         // that PreSign, for example, carries no data. Everything should be
         // reflected in the types!
         Ok(match self.scheme {
-            Scheme::Eip712 => model::signature::Signature::Eip712(EcdsaSignature::from_bytes(
-                self.data
-                    .as_array()
-                    .ok_or_else(|| anyhow::anyhow!("ECDSA signature must be 65 bytes"))?,
-            )?),
-            Scheme::EthSign => model::signature::Signature::EthSign(EcdsaSignature::from_bytes(
-                self.data
-                    .0
-                    .as_array()
-                    .ok_or_else(|| anyhow::anyhow!("ECDSA signature must be 65 bytes"))?,
-            )?),
+            Scheme::Eip712 => {
+                let bytes: [u8; 65] = self
+                    .data
+                    .as_ref()
+                    .try_into()
+                    .map_err(|_| anyhow::anyhow!("ECDSA signature must be 65 bytes"))?;
+                model::signature::Signature::Eip712(EcdsaSignature::from_bytes(&bytes)?)
+            }
+            Scheme::EthSign => {
+                let bytes: [u8; 65] = self
+                    .data
+                    .as_ref()
+                    .try_into()
+                    .map_err(|_| anyhow::anyhow!("ECDSA signature must be 65 bytes"))?;
+                model::signature::Signature::EthSign(EcdsaSignature::from_bytes(&bytes)?)
+            }
             Scheme::Eip1271 => model::signature::Signature::Eip1271(self.data.clone().into()),
             Scheme::PreSign => model::signature::Signature::PreSign,
         })
